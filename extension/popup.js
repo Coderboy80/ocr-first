@@ -1,5 +1,5 @@
-const ids=['chatgpt','claude','grok'];
-chrome.storage.local.get({enabled:true,sites:{chatgpt:true,claude:true,grok:true},estimatedSaved:0,conversions:0},s=>{
+const ids=['chatgpt','claude','grok','gemini','perplexity','copilot','deepseek','poe'];
+chrome.storage.local.get({enabled:true,sites:{chatgpt:true,claude:true,grok:true,gemini:true,perplexity:true,copilot:true,deepseek:true,poe:true},estimatedSaved:0,conversions:0},s=>{
   document.getElementById('enabled').checked=s.enabled;
   for(const id of ids)document.getElementById(id).checked=s.sites?.[id]!==false;
   document.getElementById('saved').textContent=`~${s.estimatedSaved.toLocaleString()}`;
