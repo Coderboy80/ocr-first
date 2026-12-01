@@ -46,6 +46,8 @@ OCR happens locally using bundled Tesseract.js, WebAssembly, and English recogni
 
 The popup shows an **illustrative** token-savings estimate. It compares roughly one image token per 750 pixels (capped at 1.8 million pixels) with roughly one text token per four characters. Actual usage varies by provider, model, image detail, resizing, and plan. Some images will not save tokens. Only the estimated total and conversion count are stored locally; images and extracted text are not stored.
 
+See the [OCR First privacy policy](PRIVACY.md).
+
 ## What OCR handles well
 
 Clear, printed English text works best. Check all output, especially numbers, code, tables, equations, handwriting, charts, and diagrams. OCR cannot preserve every visual relationship. Keep the image when those details are needed.
@@ -62,6 +64,6 @@ The extension currently handles one PNG, JPEG, or WebP image per paste or drop, 
 
 ## Development and release status
 
-This is an unpacked beta, not a Chrome Web Store release. The shipped extension lives in `extension/` and needs no build step. Its OCR files are bundled in `extension/vendor/`; `package-lock.json` pins the source dependencies. Run `npm install` only when updating those assets. Site selectors and image interception live in `extension/content.js`.
+The shipped extension lives in `extension/` and needs no build step for unpacked installation. Its OCR files are bundled in `extension/vendor/`, and `package-lock.json` pins the source dependencies. Run `npm install` only when updating those assets. Site selectors and image interception live in `extension/content.js`.
 
-The JavaScript and manifest can be checked locally, but every supported site's paste, drop, text insertion, and **Use image** flow should be tested in an authenticated Chrome session before calling the extension fully compatible. A Chrome Web Store release also needs icons, screenshots, a privacy policy, and store review. Third-party license notices are included in `extension/vendor/`.
+To prepare a Chrome Web Store upload, run `python3 scripts/package-webstore.py` from the repository root. It writes the versioned ZIP into `dist/`. See [the submission guide](webstore/LISTING.md) for the listing assets, privacy fields, and reviewer steps. The store listing becomes available after Google approves and publishes it.

@@ -1,0 +1,6 @@
+I built OCR First because I kept pasting whole screenshots into ChatGPT when all I needed was the text.
+
+Now when I paste one, it asks if I want to turn it into text first.
+
+That one screenshot in the demo? About 462 image tokens saved.
+https://github.com/Coderboy80/ocr-first

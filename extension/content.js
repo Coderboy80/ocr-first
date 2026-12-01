@@ -40,7 +40,11 @@
   async function dimensions(file){const bitmap=await createImageBitmap(file);const result={width:bitmap.width,height:bitmap.height};bitmap.close();return result}
   function show(file,original,el){
     busy=true;const id=`${crypto.randomUUID()}-${++job}`;let closed=false,processing=false,completed=false,objectUrl=URL.createObjectURL(file),returnFocus=document.activeElement;
+    // Keep the image preview and extracted text out of the chat page's DOM.
+    const dialogHost=document.createElement('div');
+    const shadow=dialogHost.attachShadow({mode:'closed'});
     const overlay=document.createElement('div');overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px;box-sizing:border-box';
+    shadow.append(overlay);
     const panel=document.createElement('section');panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby','ocr-first-title');panel.style.cssText='background:#fff;color:#17212b;border-radius:14px;width:min(560px,100%);max-height:90vh;overflow:auto;box-sizing:border-box;padding:22px;font:14px/1.45 system-ui,sans-serif';overlay.append(panel);
     const heading=document.createElement('h2');heading.id='ocr-first-title';heading.textContent='OCR first?';heading.style.cssText='font-size:20px;margin:0 0 6px';panel.append(heading);
     const intro=document.createElement('p');intro.textContent='Convert text in this image into an editable prompt on your device. Review it before sending.';intro.style.cssText='margin:0 0 12px;color:#485563';panel.append(intro);
@@ -49,7 +53,7 @@
     const area=document.createElement('textarea');area.setAttribute('aria-label','Extracted text');area.style.cssText='display:none;width:100%;height:190px;box-sizing:border-box;font:14px/1.45 system-ui;border:1px solid #aeb8c2;border-radius:8px;padding:10px;resize:vertical';panel.append(area);
     const help=document.createElement('p');help.style.cssText='color:#5a6470;font-size:12px';help.textContent='Best for images containing text. Layout, charts, equations, and handwriting may be lost or misread.';panel.append(help);
     const actions=document.createElement('div');actions.style.cssText='display:flex;flex-wrap:wrap;gap:8px';panel.append(actions);
-    function close(){if(closed)return;closed=true;if(processing&&!completed&&extensionAlive()){try{chrome.runtime.sendMessage({type:'OCR_CANCEL',id}).catch(()=>{})}catch{}}overlay.remove();URL.revokeObjectURL(objectUrl);busy=false;returnFocus?.focus?.()}
+    function close(){if(closed)return;closed=true;if(processing&&!completed&&extensionAlive()){try{chrome.runtime.sendMessage({type:'OCR_CANCEL',id}).catch(()=>{})}catch{}}dialogHost.remove();URL.revokeObjectURL(objectUrl);busy=false;returnFocus?.focus?.()}
     function passThrough(){close();bypassUntil=Date.now()+15000;notify('Paste or drop the image again to upload it normally.')}
     function applyText(insert){
       if(!el.isConnected||!el.getClientRects().length){status.textContent='The chat editor changed. Copy the text instead.';return}
@@ -57,7 +61,8 @@
       if(current!==original){status.textContent='Your draft changed while OCR ran. Please review it before replacing.';original=current;return}
       const next=insert&&current?`${current}\n${area.value}`:area.value;
       if(!put(el,next)){status.textContent='Could not write to this editor. Copy the text instead.';return}
-      const previous=current;undo={el,previous,next};
+      const change={el,previous:current,next};undo=change;
+      setTimeout(()=>{if(undo===change)undo=undefined},10000);
       const n=estimate(image.naturalWidth,image.naturalHeight,area.value);saved(n);close();
       notify(`Text inserted · ~${n.toLocaleString()} estimated image tokens avoided`,{label:'Undo',run:()=>{if(undo?.el?.isConnected&&value(el)===undo.next)put(el,undo.previous);undo=undefined}});
     }
@@ -77,8 +82,8 @@
       }catch(error){if(!closed){if(invalidated(error)){close();reloadNotice()}else{status.textContent=String(error.message||error);yes.disabled=false;processing=false}}}
     },true);
     actions.append(yes,button('Use image',passThrough),button('Cancel',close));
-    overlay.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close()}if(e.key==='Tab'){const focusable=[...panel.querySelectorAll('button:not(:disabled),textarea:not([style*="display:none"])')];const i=focusable.indexOf(document.activeElement);if(e.shiftKey&&i===0){e.preventDefault();focusable.at(-1).focus()}else if(!e.shiftKey&&i===focusable.length-1){e.preventDefault();focusable[0].focus()}}});
-    document.documentElement.append(overlay);yes.focus();
+    overlay.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close()}if(e.key==='Tab'){const focusable=[...panel.querySelectorAll('button:not(:disabled),textarea')].filter(el=>el.getClientRects().length);const i=focusable.indexOf(shadow.activeElement);if(e.shiftKey&&i===0){e.preventDefault();focusable.at(-1).focus()}else if(!e.shiftKey&&i===focusable.length-1){e.preventDefault();focusable[0].focus()}}});
+    document.documentElement.append(dialogHost);yes.focus();
   }
   function intercept(e,data){if(!allowed()||busy||!targetIsComposer(e.target))return;if(!extensionAlive()){reloadNotice();return}const image=imageFrom(data);if(!image)return;if(Date.now()<bypassUntil){bypassUntil=0;return}const files=[...(data?.files||[])];if(files.length>1||[...(data?.items||[])].filter(i=>i.kind==='file').length>1)return;e.preventDefault();e.stopImmediatePropagation();const el=editor(e.target);show(image,value(el),el)}
   document.addEventListener('paste',e=>intercept(e,e.clipboardData),true);
