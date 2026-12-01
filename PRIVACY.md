@@ -6,7 +6,7 @@ OCR First turns images containing text into editable drafts. This policy covers 
 
 When you choose **Extract text**, OCR First reads the image using an OCR engine bundled with the extension. It processes both the image and the extracted text on your device. The extension has no OCR server, analytics, or user accounts. It does not send the image or the recognized text to its developer or an OCR service.
 
-The extension holds the image and extracted text in memory while it processes the image and lets you review the result. It does not save either to extension storage. On a supported AI chat site, it reads your current draft to insert text when requested and briefly keeps the previous draft in memory to support Undo.
+The extension holds the image and extracted text in memory while it processes the image and lets you review the result. It does not save either to extension storage. On a supported AI chat site, it reads your current draft to insert text when requested and briefly keeps the previous draft in memory to support Undo. OCR First also supports optional site access for HTTPS sites you explicitly enable.
 
 ## Sharing with a chat service
 
@@ -14,7 +14,7 @@ When you insert extracted text into a chat draft, the chat service may access it
 
 ## Settings and local counters
 
-OCR First stores your extension preferences, the conversion count, and a running estimate of image tokens avoided in Chrome's local extension storage. These values remain on your device and can be removed by uninstalling the extension. OCR First does not sell or transfer this data.
+OCR First stores your extension preferences, enabled site origins, and a running difference between estimated image and text tokens for draft insertions in Chrome’s local extension storage. Recent insertion IDs, timestamps, and numerical estimates let the extension handle retries and Undo. Draft contents and images stay in memory during review. These values remain on your device and can be removed by uninstalling the extension. OCR First does not sell or transfer this data.
 
 OCR First's use of user data adheres to the Chrome Web Store User Data Policy, including its Limited Use requirements.
 

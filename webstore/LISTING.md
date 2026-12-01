@@ -16,11 +16,11 @@
 
 Turn screenshots into editable text before sending them to an AI chat. When you paste or drop an image in a supported chat composer, OCR First opens and gives you a choice. Extract the text or use the original image.
 
-Choose **Extract text** to recognize clear, printed English on your device. Check the result, make edits, and choose **Replace draft** or **Add after draft**. You decide when to send the message. If you choose **Use image**, paste or drop it again to attach it normally.
+Choose **Extract text** to recognize clear, printed English or Spanish on your device. Check the result, make edits, and choose **Replace draft** or **Add after draft**. You decide when to send the message. Choose **Use next image upload** from the toolbar before pasting or dropping to attach the original image directly.
 
-OCR First includes integrations for ChatGPT, Claude, Gemini, Grok, Perplexity, Microsoft Copilot, DeepSeek, and Poe. The toolbar menu lets you switch it off for individual sites or open **Manual OCR** to extract text from a file.
+OCR First includes integrations for ChatGPT, Claude, Gemini, Grok, Perplexity, Microsoft Copilot, DeepSeek, and Poe. The toolbar menu lets you switch OCR off for individual sites, opt in to additional HTTPS sites, or open **Manual OCR**. Review up to five images in a batch.
 
-The OCR engine is bundled and runs on your device. There is no extension account or OCR API key. Sending text instead of an image can use fewer tokens. The extension displays a rough estimate, and actual usage depends on the image and chat model. Review the output before using it, especially if the image contains code, tables, or diagrams.
+The OCR engine is bundled and runs on your device. There is no extension account or OCR API key. Sending text instead of an image can use fewer tokens. The extension estimates the token difference for draft insertions. Actual usage depends on the image and chat model. Review the output before using it, especially if the image contains code, tables, or diagrams.
 
 **Images**
 
@@ -34,11 +34,13 @@ The OCR engine is bundled and runs on your device. There is no extension account
 
 **Offscreen permission** — The extension starts a document that runs its bundled OCR engine in a worker. The document receives the selected image and returns the recognized text within the extension.
 
-**Storage permission** — Store extension preferences, per-site switches, conversion count, and the token estimate locally. Images, recognized text, and drafts are held in memory for processing, editing, and Undo.
+**Storage permission** — Store extension preferences, per-site switches, enabled origins, and draft insertion estimates locally. Images, recognized text, and drafts are held in memory for processing, editing, and Undo.
 
-**Site access** — A content script runs only on the chat domains listed in the manifest. It detects image paste or drop in a supported composer, displays the review dialog, and writes the text to the draft when requested.
+**Site access** — A content script runs on the chat domains listed in the manifest and on additional HTTPS sites the user explicitly enables. It detects image paste or drop in a supported composer, displays the review dialog, and writes text to the draft when requested.
 
-**Remote code** — No. The package contains its JavaScript, WebAssembly, OCR worker, and English language data. Extension connections are restricted to its own origin and data URLs.
+**Active tab and scripting permissions** — The toolbar checks the active tab so users can enable OCR for that origin. The extension registers and injects its OCR content scripts there after the user grants access.
+
+**Remote code** — No. The package contains its JavaScript, WebAssembly, OCR worker, and English and Spanish language data. Extension connections are restricted to its own origin and data URLs.
 
 **Data handling** — The extension handles image contents and accesses the current draft on device to provide OCR and draft insertion. The developer receives no images, OCR text, drafts, settings, counters, or analytics. The chat service may see drafts after insertion and images the user attaches via the site's usual controls.
 

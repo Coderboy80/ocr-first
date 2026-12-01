@@ -1,0 +1,8 @@
+Spanish language data for Tesseract
+Source: https://github.com/tesseract-ocr/tessdata_fast/tree/65727574dfcd264acbb0c3e07860e4e9e9b22185 (release 4.1.0)
+Asset: spa.traineddata
+License: Apache License 2.0 (see TESSDATA-FAST-LICENSE.txt)
+SHA-256 before compression:
+6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a40ea6b464
+Bundled spa.traineddata.gz SHA-256:
+1c366f1fb60e0e0aa450480c8bb257bf359e39197996e4ab0b4483579af7ad95

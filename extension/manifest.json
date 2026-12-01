@@ -1,12 +1,14 @@
 {
   "manifest_version": 3,
   "name": "OCR First",
-  "version": "0.3.0",
+  "version": "0.4.2",
   "description": "Turn pasted or dropped images into editable text with local OCR before sending them to AI chats.",
   "minimum_chrome_version": "116",
   "permissions": [
     "offscreen",
-    "storage"
+    "storage",
+    "activeTab",
+    "scripting"
   ],
   "icons": {
     "16": "icons/icon-16.png",
@@ -28,10 +30,13 @@
         "https://www.perplexity.ai/*",
         "https://perplexity.ai/*",
         "https://copilot.microsoft.com/*",
+        "https://copilot.com/*",
         "https://chat.deepseek.com/*",
         "https://poe.com/*"
       ],
       "js": [
+        "images.js",
+        "review.js",
         "content.js"
       ],
       "run_at": "document_start"
@@ -47,5 +52,8 @@
   },
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' data:"
-  }
+  },
+  "optional_host_permissions": [
+    "https://*/*"
+  ]
 }

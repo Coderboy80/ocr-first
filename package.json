@@ -2,5 +2,11 @@
   "dependencies": {
     "tesseract.js": "^6.0.1",
     "tesseract.js-core": "^6.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
   }
 }
