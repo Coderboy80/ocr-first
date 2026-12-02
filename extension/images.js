@@ -95,24 +95,53 @@ globalThis.OcrImages = (() => {
     });
   }
 
-  async function recognize(file, info, language, resize, signal, enhance = false, equation = false) {
-    const prepared = await prepare(file, info, resize, enhance);
+  async function prepareEquation(blob) {
+    const bitmap = await createImageBitmap(blob);
+    try {
+      const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+      const canvas = new OffscreenCanvas(Math.max(1, Math.round(bitmap.width * scale)),
+        Math.max(1, Math.round(bitmap.height * scale)));
+      const ctx = canvas.getContext('2d', { alpha: false });
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return await canvas.convertToBlob({ type: 'image/png' });
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  async function recognize(file, info, language, resize, signal, enhance = false, equation = false, onProgress) {
+    const input = await prepare(file, info, resize, enhance && !equation);
+    signal.throwIfAborted();
+    const prepared = equation ? await prepareEquation(input) : input;
     signal.throwIfAborted();
     const dataUrl = await read(prepared);
     signal.throwIfAborted();
     return new Promise((resolve, reject) => {
       const port = chrome.runtime.connect({ name: 'ocr-first-job' });
+      const heartbeat = equation ? setInterval(() => port.postMessage({ type: 'OCR_KEEPALIVE' }), 15000) : null;
+      function cleanup() {
+        clearInterval(heartbeat);
+        signal.removeEventListener('abort', abort);
+      }
       const abort = () => {
+        cleanup();
         port.disconnect();
         reject(signal.reason);
       };
       signal.addEventListener('abort', abort, { once: true });
       port.onDisconnect.addListener(() => {
-        signal.removeEventListener('abort', abort);
+        cleanup();
         reject(new Error('OCR connection was interrupted. Try again or reload the tab.'));
       });
       port.onMessage.addListener(result => {
-        signal.removeEventListener('abort', abort);
+        if (result?.type === 'EQUATION_OCR_PROGRESS') {
+          onProgress?.(result);
+          return;
+        }
+        cleanup();
         port.disconnect();
         if (!result?.ok) reject(new Error(result?.error || 'OCR failed.'));
         else resolve(result);

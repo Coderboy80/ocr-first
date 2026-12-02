@@ -59,18 +59,21 @@ async function runQueue() {
   active = job;
   let timer;
   try {
-    // Cancellation replies immediately. Complete startup before handing the worker to the next job.
-    const ocr = await getWorker(job.language);
+    const ocr = job.equation ? null : await getWorker(job.language);
     if (job.cancelled) throw new Error('Cancelled');
     const interrupted = new Promise(resolve => {
       job.interrupt = error => resolve({ error });
     });
     timer = setTimeout(() => {
       job.cancelled = true;
+      job.controller?.abort();
       job.interrupt(new Error('OCR timed out. Try again.'));
-    }, 90000);
+    }, job.equation ? 10 * 60 * 1000 : 90000);
+    if (job.equation) job.controller = new AbortController();
     const recognition = job.equation
-      ? recognizeEquation(ocr, job.dataUrl, () => job.cancelled)
+      ? recognizeEquation(job.dataUrl, progress => {
+        if (!job.cancelled) chrome.runtime.sendMessage({ ...progress, id: job.id }).catch(() => {});
+      }, job.controller.signal)
       : ocr.recognize(job.dataUrl).then(result => result.data);
     const outcome = await Promise.race([
       interrupted,
@@ -79,8 +82,11 @@ async function runQueue() {
     if (outcome.error) throw outcome.error;
     job.reply({ ok: true, text: outcome.result.text, confidence: outcome.result.confidence });
   } catch (error) {
-    job.reply({ ok: false, error: String(error.message || error) });
-    await resetWorker().catch(() => {});
+    const message = String(error.message || error);
+    job.reply({ ok: false, error: job.equation && !job.cancelled
+      ? 'Equation mode could not load or run the model. Try again, use Text OCR, or keep the original image.' : message });
+    if (job.equation && !job.cancelled) console.warn('Equation OCR:', message);
+    if (!job.equation) await resetWorker().catch(() => {});
   } finally {
     clearTimeout(timer);
     active = undefined;
@@ -96,6 +102,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (active?.id === message.id) {
       active.cancelled = true;
       active.reply({ ok: false, error: 'Cancelled' });
+      active.controller?.abort();
       active.interrupt?.(new Error('Cancelled'));
     }
     reply({ ok: true });

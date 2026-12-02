@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "OCR First",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Turn pasted or dropped images into editable text with local OCR before sending them to AI chats.",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -51,7 +51,7 @@
     }
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' data:"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' data: https://huggingface.co https://*.huggingface.co https://*.hf.co"
   },
   "optional_host_permissions": [
     "https://*/*"

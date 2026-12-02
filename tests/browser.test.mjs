@@ -550,139 +550,80 @@ test('PNG, JPEG and WebP OCR requests from chat tabs and Manual OCR can overlap'
   assert.deepEqual([r1, r2, r3], ['First sample', 'Second sample', 'Third sample']);
 });
 
-test('Equation mode recovers printed powers and numeric subscripts offline', async t => {
-  const { context, base } = await browser(t);
+test('insertion confirms multiline text after a controlled editor reformats and remounts', async t => {
+  const { context } = await browser(t);
   const page = context.pages()[0];
-  await page.goto(base + 'manual.html');
-  const results = [];
-  for (const [text, dark] of [['x² + y² = r²', false], ['a² + b² = c²', true], ['x₁ + x₂ = 12', false], ['E = mc²', false]]) {
-    const png = Buffer.from(await page.evaluate(({ text, dark }) => {
-      const canvas = Object.assign(document.createElement('canvas'), { width: 420, height: 145 });
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = dark ? '#171717' : '#fff';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = dark ? '#fff' : '#000';
-      ctx.font = '30px Arial';
-      ctx.fillText(text, 12, 45);
-      return canvas.toDataURL().split(',')[1];
-    }, { text, dark }), 'base64');
-    await page.locator('#file').setInputFiles({ name: 'equation.png', mimeType: 'image/png', buffer: png });
-    await page.getByRole('checkbox', { name: 'Equation mode' }).check();
-    await page.getByRole('button', { name: 'Extract text' }).click();
-    const extracted = page.getByRole('textbox', { name: 'Extracted text', exact: true });
-    await extracted.waitFor({ timeout: 10000 });
-    const result = await extracted.inputValue();
-    t.diagnostic(`${text} → ${result}`);
-    results.push(result.replace(/\s/g, '').replaceAll('X', 'x'));
-    assert.equal(await page.getByText('Open full-size image').count(), 1);
-  }
-  assert.deepEqual(results, ['x^{2}+y^{2}=r^{2}', 'a^{2}+b^{2}=c^{2}', 'x_{1}+x_{2}=12', 'E=mc^{2}']);
+  await page.route('https://chatgpt.com/ocr-fixture', route => route.fulfill({
+    contentType: 'text/html',
+    body: `<section id="composer"><div id="prompt-textarea" contenteditable="true"><p>Existing draft</p></div></section>
+      <script>
+        document.querySelector('#composer').addEventListener('input', event => {
+          const current = event.target;
+          const replacement = current.cloneNode(false);
+          for (const line of current.innerText.split('\\n')) {
+            const paragraph = document.createElement('p');
+            paragraph.textContent = line.replaceAll(' ', '\\u00a0');
+            replacement.append(paragraph);
+          }
+          current.replaceChildren();
+          setTimeout(() => current.replaceWith(replacement), 180);
+        });
+      </script>`,
+  }));
+  await page.goto('https://chatgpt.com/ocr-fixture');
+  assert.equal(await fixture(page), false);
+  const control = await dialog(page);
+  await until(() => control('Extract text'));
+  await until(() => control('Extracted text', 'set', 'First equation\nSecond equation'));
+  await until(() => control('Replace draft'));
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await undo.waitFor({ timeout: 4000 }).catch(async error => {
+    t.diagnostic(await page.locator('#composer').innerHTML());
+    t.diagnostic(await control('ocr-first-status', 'read'));
+    throw error;
+  });
+  const paragraphs = page.locator('#prompt-textarea p');
+  assert.deepEqual((await paragraphs.allTextContents()).filter(Boolean).map(text => text.replaceAll('\u00a0', ' ')),
+    ['First equation', 'Second equation']);
+  await undo.click();
+  await until(async () => (await paragraphs.allTextContents()).join('').replaceAll('\u00a0', ' ') === 'Existing draft');
+});
 
+test('neural progress reaches the review, inserts LaTeX, and offers Text OCR on failure', async t => {
+  const testExtension = await mkdtemp(join(tmpdir(), 'ocr-neural-fixture-'));
+  t.after(() => rm(testExtension, { recursive: true, force: true }));
+  await cp(extension, testExtension, { recursive: true });
+  await writeFile(join(testExtension, 'math-worker.js'), `
+    self.onmessage = async ({ data }) => {
+      const image = await createImageBitmap(await (await fetch(data.dataUrl)).blob());
+      if (image.width > 1600 || image.height > 1600) throw new Error('Oversized image');
+      if (image.width < 1000) {
+        self.postMessage({ ok: false, error: 'Test failure' });
+        return;
+      }
+      self.postMessage({ type: 'EQUATION_OCR_PROGRESS', status: 'progress', progress: 62, file: 'encoder.onnx' });
+      await new Promise(resolve => setTimeout(resolve, 900));
+      self.postMessage({ type: 'EQUATION_OCR_PROGRESS', status: 'inference' });
+      self.postMessage({ ok: true, result: { text: '$$\\n\\\\frac{1}{2}\\n$$', confidence: null } });
+    };
+  `);
+  const { context } = await browser(t, false, testExtension);
+  const page = context.pages()[0];
   await page.goto('https://chatgpt.com/ocr-fixture');
   const control = await dialog(page);
-  assert.equal(await fixture(page, { lines: ['E = mc²'], font: '30px Arial' }), false);
+  assert.equal(await fixture(page, { width: 2400 }), false);
   await until(() => control('Equation mode'));
   await until(() => control('Extract text'));
-  const reviewed = await until(() => control('Extracted text', 'read'));
-  assert.equal(reviewed.replace(/\s/g, ''), 'E=mc^{2}');
+  await until(() => control('Reading math model encoder (download on first use) · 62%', 'read'));
+  const latex = '$$\n' + String.raw`\frac{1}{2}` + '\n$$';
+  assert.equal(await until(() => control('Extracted text', 'read')), latex);
   await until(() => control('Replace draft'));
-  const editor = page.locator('#prompt-textarea');
-  await until(async () => (await editor.inputValue()) === reviewed);
-  await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await until(async () => (await editor.inputValue()) === 'Existing draft');
-});
+  await until(async () => await page.locator('#prompt-textarea').inputValue() === latex);
+  await page.getByRole('button', { name: 'Undo', exact: true }).waitFor();
 
-test('Equation mode exports stacked fractions and bracketed matrices as LaTeX offline', async t => {
-  const { context, base } = await browser(t);
-  const page = context.pages()[0];
-  await page.goto(base + 'manual.html');
-  const cases = [
-    ['fraction', String.raw`\frac{1}{2}`],
-    ['nested', String.raw`\frac{\frac{1}{2}}{3}`],
-    ['inline', String.raw`\frac{1}{2}=0.5`],
-    ['square', String.raw`\begin{bmatrix}1&2\\3&4\end{bmatrix}`],
-    ['round', String.raw`\begin{pmatrix}12&-3\\4&5\end{pmatrix}`],
-    ['vector', String.raw`\begin{bmatrix}7\\8\\9\end{bmatrix}`],
-  ];
-  for (const [kind, expected] of cases) {
-    const png = Buffer.from(await page.evaluate(kind => {
-      const canvas = Object.assign(document.createElement('canvas'), { width: 500, height: 250 });
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = 'white';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = ctx.strokeStyle = '#111';
-      ctx.textAlign = 'center';
-      ctx.font = '38px Arial';
-      ctx.lineWidth = 2;
-      if (['fraction', 'nested', 'inline'].includes(kind)) {
-        if (kind === 'nested') {
-          ctx.fillText('1', 150, 45);
-          ctx.fillText('2', 150, 96);
-          ctx.fillText('3', 150, 169);
-          ctx.fillRect(125, 55, 50, 3);
-          ctx.fillRect(110, 115, 80, 3);
-        } else {
-          ctx.fillText('1', 150, 58);
-          ctx.fillText('2', 150, 127);
-          ctx.fillRect(123, 76, 54, 3);
-          if (kind === 'inline') ctx.fillText('= 0.5', 242, 91);
-        }
-      } else {
-        const vector = kind === 'vector';
-        const rows = vector ? [['7'], ['8'], ['9']] : kind === 'round' ? [['12', '−3'], ['4', '5']] : [['1', '2'], ['3', '4']];
-        rows.forEach((row, y) => row.forEach((cell, x) => ctx.fillText(cell, 115 + x * 86, 72 + y * 58)));
-        const right = vector ? 156 : 243;
-        const bottom = vector ? 203 : 145;
-        if (kind === 'round') {
-          ctx.font = '145px Arial';
-          ctx.fillText('(', 60, 128);
-          ctx.fillText(')', right + 4, 128);
-        } else {
-          ctx.beginPath();
-          ctx.moveTo(77, 30);
-          ctx.lineTo(60, 30);
-          ctx.lineTo(60, bottom);
-          ctx.lineTo(77, bottom);
-          ctx.moveTo(right - 17, 30);
-          ctx.lineTo(right, 30);
-          ctx.lineTo(right, bottom);
-          ctx.lineTo(right - 17, bottom);
-          ctx.stroke();
-        }
-      }
-      return canvas.toDataURL().split(',')[1];
-    }, kind), 'base64');
-    await page.locator('#file').setInputFiles({ name: kind + '.png', mimeType: 'image/png', buffer: png });
-    await page.getByRole('checkbox', { name: 'Equation mode' }).check();
-    await page.getByRole('button', { name: 'Extract text' }).click();
-    const extracted = page.getByRole('textbox', { name: 'Extracted text', exact: true });
-    await extracted.waitFor({ timeout: 10000 });
-    const result = await extracted.inputValue();
-    t.diagnostic(`${kind} → ${result}`);
-    assert.equal(result.replace(/\s/g, ''), expected);
-  }
-});
-
-test('Equation mode reads rendered MathML screenshots offline', async t => {
-  const { context, base } = await browser(t);
-  const page = context.pages()[0];
-  await page.goto(base + 'manual.html');
-  const renderer = await context.newPage();
-  for (const [formula, expected] of [
-    ['<mfrac><mn>17</mn><mn>25</mn></mfrac>', String.raw`\frac{17}{25}`],
-    ['<mo>[</mo><mtable><mtr><mtd><mn>4</mn></mtd><mtd><mn>7</mn></mtd></mtr><mtr><mtd><mn>8</mn></mtd><mtd><mn>9</mn></mtd></mtr></mtable><mo>]</mo>',
-      String.raw`\begin{bmatrix}4&7\\8&9\end{bmatrix}`],
-  ]) {
-    await renderer.setContent(`<div id="formula" style="display:inline-block;background:white;color:black;padding:12px">
-      <math display="block" style="font-size:54px"><mrow>${formula}</mrow></math></div>`);
-    const png = await renderer.locator('#formula').screenshot();
-    await page.locator('#file').setInputFiles({ name: 'rendered-formula.png', mimeType: 'image/png', buffer: png });
-    await page.getByRole('checkbox', { name: 'Equation mode' }).check();
-    await page.getByRole('button', { name: 'Extract text' }).click();
-    const extracted = page.getByRole('textbox', { name: 'Extracted text', exact: true });
-    await extracted.waitFor({ timeout: 10000 });
-    const result = await extracted.inputValue();
-    t.diagnostic(result);
-    assert.equal(result.replace(/\s/g, ''), expected);
-  }
+  assert.equal(await fixture(page), false);
+  await until(() => control('Equation mode'));
+  await until(() => control('Extract text'));
+  await until(() => control('Use Text OCR'));
+  assert.equal(await until(() => control('Extracted text', 'read')), 'Launch checklist');
 });

@@ -4,7 +4,7 @@ OCR First turns images containing text into editable drafts. This policy covers 
 
 ## On-device processing
 
-When you choose **Extract text**, OCR First reads the image using an OCR engine bundled with the extension. It processes both the image and the extracted text on your device. The extension has no OCR server, analytics, or user accounts. It does not send the image or the recognized text to its developer or an OCR service.
+The bundled Text OCR engine reads images locally. Equation mode downloads public model files from Hugging Face on first use and caches them in Chrome. Hugging Face receives standard download request information such as your IP address. The downloaded model runs locally. It processes both the image and the extracted text on your device. The extension has no OCR server, analytics, or user accounts. It does not send the image or the recognized text to its developer or an OCR service.
 
 The extension holds the image and extracted text in memory while it processes the image and lets you review the result. It does not save either to extension storage. On a supported AI chat site, it reads your current draft to insert text when requested and briefly keeps the previous draft in memory to support Undo. OCR First also supports optional site access for HTTPS sites you explicitly enable.
 

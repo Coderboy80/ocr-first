@@ -20,7 +20,7 @@ Choose **Extract text** to recognize clear, printed English or Spanish on your d
 
 OCR First includes integrations for ChatGPT, Claude, Gemini, Grok, Perplexity, Microsoft Copilot, DeepSeek, and Poe. The toolbar menu lets you switch OCR off for individual sites, opt in to additional HTTPS sites, or open **Manual OCR**. Review up to five images in a batch.
 
-The OCR engine is bundled and runs on your device. There is no extension account or OCR API key. Sending text instead of an image can use fewer tokens. The extension estimates the token difference for draft insertions. Actual usage depends on the image and chat model. Review the output before using it, especially if the image contains code, tables, or diagrams.
+Text OCR is bundled and runs on your device. Equation mode downloads public Texify 2 model files from Hugging Face on first use, then runs them locally and reuses the cached files. There is no extension account or OCR API key. Sending text instead of an image can use fewer tokens. The extension estimates the token difference for draft insertions. Actual usage depends on the image and chat model. Review the output before using it, especially if the image contains code, tables, or diagrams.
 
 **Images**
 
@@ -40,7 +40,7 @@ The OCR engine is bundled and runs on your device. There is no extension account
 
 **Active tab and scripting permissions** — The toolbar checks the active tab so users can enable OCR for that origin. The extension registers and injects its OCR content scripts there after the user grants access.
 
-**Remote code** — No. The package contains its JavaScript, WebAssembly, OCR worker, and English and Spanish language data. Extension connections are restricted to its own origin and data URLs.
+**Remote code** — No. The package contains its JavaScript, WebAssembly, OCR worker, and English and Spanish language data. Equation mode connects to Hugging Face and its CDN for static model files. Images and inference results stay on the device.
 
 **Data handling** — The extension handles image contents and accesses the current draft on device to provide OCR and draft insertion. The developer receives no images, OCR text, drafts, settings, counters, or analytics. The chat service may see drafts after insertion and images the user attaches via the site's usual controls.
 

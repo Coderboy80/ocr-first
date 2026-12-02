@@ -61,11 +61,30 @@
 
   function value(el) {
     if (el instanceof HTMLTextAreaElement) return el.value;
+    // Rich-text editors may render adjacent paragraphs with an extra visual break.
+    const children = [...el.childNodes];
+    if (children.length && children.every(child =>
+      child instanceof HTMLElement && child.matches('p,div'))) {
+      return children.map(block => /^\n*$/.test(block.innerText) ? '' : block.innerText).join('\n');
+    }
     const text = el.innerText;
     return /^\n+$/.test(text) ? '' : text;
   }
 
-  function write(el, text) {
+  function comparable(text) {
+    return text.replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
+  }
+
+  function insertedTextMatches(el, actual, expected) {
+    if (actual === expected) return true;
+    if (!el.isContentEditable) return false;
+    const runs = actual.match(/\n+/g) ?? [];
+    const expectedRuns = expected.match(/\n+/g) ?? [];
+    return actual.replace(/\n+/g, '\n') === expected.replace(/\n+/g, '\n') &&
+      expectedRuns.every((run, index) => runs[index].length >= run.length);
+  }
+
+  function write(el, text, paste = false) {
     el.focus();
     if (el instanceof HTMLTextAreaElement) {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, text);
@@ -78,6 +97,12 @@
     range.selectNodeContents(el);
     selection.removeAllRanges();
     selection.addRange(range);
+    if (paste) {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData('text/plain', text);
+      el.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
+      return;
+    }
     if (text) {
       document.execCommand('insertText', false, text);
     } else {
@@ -98,11 +123,45 @@
     }
   }
 
-  async function commit(el, text) {
+  async function commit(el, text, previous) {
+    const parent = el.parentElement;
+    const page = location.href;
+    const findEditor = () => {
+      if (page !== location.href) return null;
+      if (editable(el)) return el;
+      if (el.isConnected || !parent?.isConnected) return null;
+      const candidates = [...parent.querySelectorAll(selector)].filter(candidate =>
+        candidate.parentElement === parent && editable(candidate) &&
+        (el.id ? candidate.id === el.id : candidate.tagName === el.tagName));
+      return candidates.length === 1 ? candidates[0] : null;
+    };
+
+    async function confirmed() {
+      const expected = comparable(text);
+      let matched;
+      for (let attempt = 0; attempt < 18; attempt++) {
+        const target = findEditor();
+        const actual = target && comparable(value(target));
+        if (target && insertedTextMatches(target, actual, expected)) {
+          if (matched?.editor === target && matched.text === actual) return matched;
+          matched = { editor: target, text: actual };
+        } else {
+          matched = null;
+        }
+        if (page !== location.href) return null;
+        await new Promise(resolve => setTimeout(resolve, matched ? 150 : 50));
+      }
+      return null;
+    }
+
     write(el, text);
-    // Controlled composers can commit after their input handler returns.
-    await new Promise(resolve => setTimeout(resolve, 40));
-    return el.isConnected && value(el) === text;
+    const written = await confirmed();
+    if (written) return written;
+    const target = findEditor();
+    // Some controlled editors only accept edits through their paste handler.
+    if (!target?.isContentEditable || !text || comparable(value(target)) !== comparable(previous)) return null;
+    write(target, text, true);
+    return confirmed();
   }
 
   function notice(text, action, duration = 10000) {
@@ -152,6 +211,7 @@
 
   function show(files, el) {
     busy = true;
+    const page = location.href;
     let original = value(el);
     let inserting = false;
     const host = document.createElement('div');
@@ -194,7 +254,7 @@
 
     async function apply(appendToDraft) {
       if (inserting) return;
-      if (!editable(el)) {
+      if (location.href !== page || !editable(el)) {
         status.textContent = 'The chat editor changed. Copy the text or retry in the new editor.';
         return;
       }
@@ -207,8 +267,10 @@
       const next = appendToDraft && current ? current + '\n' + result.text : result.text;
       inserting = true;
       const difference = result.difference;
+      let insertion;
       try {
-        if (!await commit(el, next)) {
+        insertion = await commit(el, next, current);
+        if (!insertion) {
           status.textContent = 'Could not confirm insertion. Copy the text to use it.';
           return;
         }
@@ -222,12 +284,13 @@
       const timestamp = Date.now();
       const recorded = record({ type: 'OCR_STATS_ADD', id, timestamp, difference });
       close(false);
+      const { editor: target, text: inserted } = insertion;
       notice('Text inserted into your draft.', { label: 'Undo', run: async () => {
-        if (!editable(el) || value(el) !== next) {
+        if (location.href !== page || !editable(target) || comparable(value(target)) !== inserted) {
           notice('The draft changed. Undo could not restore it.');
           return;
         }
-        if (!await commit(el, current).catch(() => false)) {
+        if (!await commit(target, current, inserted).catch(() => false)) {
           notice('This editor could not restore the draft.');
           return;
         }

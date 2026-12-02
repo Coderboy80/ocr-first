@@ -1,5 +1,13 @@
 const offscreenUrl = chrome.runtime.getURL('offscreen.html');
 let creating;
+const equationClients = new Map();
+
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (sender.url !== offscreenUrl || message.type !== 'EQUATION_OCR_PROGRESS') return;
+  const port = equationClients.get(message.id);
+  if (!port) return;
+  try { port.postMessage(message); } catch { equationClients.delete(message.id); }
+});
 
 async function ensureOffscreen() {
   const contexts = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'], documentUrls: [offscreenUrl] });
@@ -19,15 +27,17 @@ chrome.runtime.onConnect.addListener(port => {
   let disconnected = false;
   port.onDisconnect.addListener(() => {
     disconnected = true;
+    equationClients.delete(id);
     if (sent) chrome.runtime.sendMessage({ target: 'offscreen', type: 'OCR_CANCEL', id }).catch(() => {});
   });
   port.onMessage.addListener(async message => {
-    if (id) return;
+    if (id || message.type === 'OCR_KEEPALIVE') return;
     id = crypto.randomUUID();
     try {
       await ensureOffscreen();
       if (disconnected) return;
       sent = true;
+      if (message.equation === true) equationClients.set(id, port);
       const result = await chrome.runtime.sendMessage({
         target: 'offscreen', type: 'OCR_REQUEST', id, dataUrl: message.dataUrl, language: message.language, equation: message.equation === true,
       });
@@ -35,6 +45,8 @@ chrome.runtime.onConnect.addListener(port => {
       if (!disconnected) port.postMessage(result);
     } catch (error) {
       if (!disconnected) port.postMessage({ ok: false, error: String(error.message || error) });
+    } finally {
+      equationClients.delete(id);
     }
   });
 });

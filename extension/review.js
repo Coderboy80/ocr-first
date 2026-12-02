@@ -40,7 +40,7 @@ globalThis.OcrReview = (() => {
     const equation = element('input', '', { type: 'checkbox', 'aria-describedby': 'ocr-equation-hint' });
     const equationLabel = element('label', '');
     equationLabel.append(equation, ' Equation mode');
-    const hint = element('p', 'Use a tight crop of one printed formula. The result is editable LaTeX.', { id: 'ocr-equation-hint' });
+    const hint = element('p', 'Converts printed math to LaTeX locally. The first use downloads about 320 MB of model files.', { id: 'ocr-equation-hint' });
     const mode = element('div', '', { class: 'ocr-equation-mode' });
     mode.append(equationLabel, hint);
     const status = element('p', '', { role: 'status' });
@@ -61,7 +61,7 @@ globalThis.OcrReview = (() => {
       item.skipButton.textContent = 'Skip';
       item.ok = false;
       item.area.hidden = true;
-      item.retry.hidden = item.enhance.hidden = true;
+      item.retry.hidden = item.enhance.hidden = item.textFallback.hidden = true;
       item.skipButton.hidden = true;
       item.message.textContent = 'Reading image locally…';
       try {
@@ -78,7 +78,16 @@ globalThis.OcrReview = (() => {
         }
         // Load just the currently opened preview so a batch cannot decode every image at once.
         const result = await OcrImages.recognize(item.file, item.info, language, item.resize.checked,
-          controller.signal, enhance, useEquation);
+          controller.signal, enhance, useEquation, ({ status, progress, file }) => {
+            if (status === 'inference') item.message.textContent = 'Converting equations to LaTeX…';
+            else if (status === 'fallback') item.message.textContent = 'Switching to CPU for Equation mode…';
+            else if (status === 'progress' && file?.endsWith('.onnx') && Number.isFinite(progress)) {
+              const part = file.includes('encoder') ? 'encoder' : 'decoder';
+              item.message.textContent = `Reading math model ${part} (download on first use) · ${Math.min(100, Math.floor(progress))}%`;
+            } else if (status === 'loading' || status === 'download') {
+              item.message.textContent = 'Loading the math model…';
+            }
+          });
         if (!result.text?.trim()) throw new Error('No text found.');
         item.width = item.info.width;
         item.height = item.info.height;
@@ -87,12 +96,13 @@ globalThis.OcrReview = (() => {
         item.ok = true;
         item.area.hidden = false;
         item.enhance.hidden = useEquation || !OcrImages.canEnhance(item.info);
-        item.message.textContent = useEquation ? 'Check the LaTeX against the original, including operators and layout.'
+        item.message.textContent = useEquation ? 'Check the result against the original, especially decimals, signs and superscripts.'
           : result.confidence < 95 ? 'Low OCR confidence. Check the image against the text.' : 'Review the extracted text.';
       } catch (error) {
         if (controller.signal.aborted) return;
         item.message.textContent = error.message || String(error);
         item.retry.hidden = Boolean(previous);
+        item.textFallback.hidden = !useEquation;
         if (previous) {
           item.ok = true;
           item.skip = previous.skip;
@@ -105,11 +115,10 @@ globalThis.OcrReview = (() => {
       item.skipButton.hidden = false;
     }
 
-    async function run(selection, enhance = false) {
+    async function run(selection, enhance = false, useEquation = equation.checked) {
       if (running || controller.signal.aborted) return;
       running = true;
       const language = select.value;
-      const useEquation = equation.checked;
       extract.disabled = true;
       select.disabled = true;
       equation.disabled = true;
@@ -147,7 +156,8 @@ globalThis.OcrReview = (() => {
       resizeLabel.hidden = true;
       const item = { file, index, previewLink, preview, message, area, resize, resizeLabel };
       const retry = button('Retry', () => run([item]));
-      const enhance = button('Retry with small-text enhancement', () => run([item], true));
+      const textFallback = button('Use Text OCR', () => run([item], false, false));
+      const enhance = button('Retry with small-text enhancement', () => run([item], true, false));
       const skipButton = button('Skip', () => {
         if (running) return;
         item.skip = !item.skip;
@@ -155,15 +165,15 @@ globalThis.OcrReview = (() => {
         skipButton.textContent = item.skip ? 'Include' : 'Skip';
         changed();
       });
-      retry.hidden = enhance.hidden = skipButton.hidden = true;
-      Object.assign(item, { retry, enhance, skipButton });
+      retry.hidden = enhance.hidden = textFallback.hidden = skipButton.hidden = true;
+      Object.assign(item, { retry, enhance, textFallback, skipButton });
       preview.addEventListener('toggle', () => {
         if (preview.open && !previewImage.src) previewImage.src = item.url;
         if (!preview.open) previewImage.removeAttribute('src');
         for (const other of items) if (other !== item && preview.open) other.preview.open = false;
       });
       area.addEventListener('input', () => { item.text = area.value; changed(); });
-      section.append(heading, preview, message, resizeLabel, retry, enhance, skipButton, area);
+      section.append(heading, preview, message, resizeLabel, retry, textFallback, enhance, skipButton, area);
       list.append(section);
       items.push(item);
     }
